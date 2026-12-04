@@ -611,6 +611,7 @@
             rows.push({ k: "seconds", type: "toggle", label: t.t(analog ? "showSecondHand" : "showSeconds"), on: s.seconds === true });
             rows.push({ k: "clockPos", type: "value", label: t.t("clockPos"), val: t.t("pos_" + posOf("clock")) });
         }
+        rows.push({ k: "net", type: "toggle", label: t.t("showNetwork"), on: s.net === true });
         rows.push({ k: "greeting", type: "toggle", label: t.t("showGreeting"), on: s.greeting === true });
         if (s.greeting === true) rows.push({ k: "greetingPos", type: "value", label: t.t("greetingPos"), val: t.t("pos_" + posOf("greeting")) });
         rows.push({ k: "language", type: "value", label: t.t("language"), val: (t.languages[settings.lang] || t.languages[t.lang] || "English") });
@@ -738,6 +739,7 @@
         else if (r.k === "clock") s.clock = s.clock === false;
         else if (r.k === "seconds") s.seconds = !s.seconds;
         else if (r.k === "greeting") s.greeting = !s.greeting;
+        else if (r.k === "net") s.net = !s.net;
         else if (r.k === "recentOrder") settings.recentOrder = !settings.recentOrder;
         else if (r.k === "now") s.now = s.now === false;
         else if (r.k === "details") s.details = s.details === false;
@@ -754,7 +756,6 @@
         else if (r.k === "wallMotion") { settings.wallMotion = !settings.wallMotion; applyWallpaper(); }
         save(SETTINGS_KEY, settings);
         if (r.k === "saver") Screensaver.start(settings);
-        if (r.k === "srcAuto") startSrcWatch();
         if (r.k === "srcHide") renderSources();
         applyDisplay();
         if (r.k === "seconds") scheduleTick(); else tick();
@@ -935,6 +936,23 @@
         $("hourly").style.display = s.hourly === false ? "none" : "";
         $("forecast").style.display = s.forecast === false ? "none" : "";
         $("credit").style.display = s.credit === false ? "none" : "";
+        $("net").style.display = s.net === true ? "" : "none";
+    }
+
+    // ---------- network indicator ----------
+    var NET_ICON = {
+        ethernet: '<path d="M4 9h16v8H4zM8 17v3M12 17v3M16 17v3M7 9V6h10v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+        wifi: '<path d="M2.5 9a14 14 0 0 1 19 0" class="w3"/><path d="M5.5 12.5a9.5 9.5 0 0 1 13 0" class="w2"/><path d="M8.6 16a5 5 0 0 1 6.8 0" class="w1"/><circle cx="12" cy="19.2" r="1.4" fill="currentColor" stroke="none"/>',
+        none: '<path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.6 16a5 5 0 0 1 6.8 0" opacity="0.35"/><path d="M4 4l16 16"/>'
+    };
+    function renderNet(n) {
+        var el = $("net");
+        // Wi-Fi bars: dim the outer arcs as the signal drops (strength is 0..1).
+        var bars = n.type !== "wifi" ? 3 : n.strength > 0.66 ? 3 : n.strength > 0.33 ? 2 : 1;
+        el.className = n.type + " b" + bars;
+        el.innerHTML = '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">'
+            + NET_ICON[n.type] + '</svg><span></span>';
+        el.querySelector("span").textContent = t.t("net_" + n.type);
     }
 
     function setTheme(light) { document.body.className = light ? "light" : ""; }
@@ -1146,7 +1164,7 @@
     }
 
     // ---------- external sources (HDMI) ----------
-    var srcList = [], srcFocus = 0, srcMenuFocus = 0, srcMenuTarget = null, renameTarget = null, tvReturn = "dock";
+    var srcList = [], srcFocus = 0, srcMenuFocus = 0, srcMenuTarget = null, renameTarget = null, tvReturn = "dock", srcLive = "";
     var SRC_MENU = ["rename", "hide", "cancel"];
 
     function srcCfg() { var c = settings.sources || (settings.sources = {}); c.hidden = c.hidden || {}; c.names = c.names || {}; return c; }
@@ -1174,21 +1192,34 @@
 
     function loadSources() {
         if (!window.Sources) return;
-        Sources.list(function (all) { srcList = all; renderSources(); });
-        startSrcWatch();
+        Sources.list(onSources);
+        Sources.subscribe(onSources);
     }
-    function startSrcWatch() {
-        if (!window.Sources) return;
-        Sources.watch(settings.srcAutoSwitch === true, function (s) {
-            // A device was switched on: jump to its HDMI input.
-            srcCfg().last = srcKey(s);
-            save(SETTINGS_KEY, settings);
-            playSource(s);
-        });
+    // Every input update lands here: re-render only when something visible
+    // changed (so focus does not flicker), and with auto-switch on, jump to an
+    // HDMI input that just went from disconnected to connected.
+    function onSources(all) {
+        var before = {};
+        for (var i = 0; i < srcList.length; i++) before[srcKey(srcList[i])] = srcList[i].connected;
+        var sig = function (l) { return l.map(function (x) { return srcKey(x) + x.connected + x.device; }).join("|"); };
+        var changed = sig(all) !== sig(srcList), live = Sources.current();
+        srcList = all;
+        if (changed || live !== srcLive) { srcLive = live; renderSources(); }
+        if (!changed || settings.srcAutoSwitch !== true) return;
+        for (var j = 0; j < all.length; j++) {
+            var s = all[j];
+            if (s.type === "HDMI" && s.connected && before[srcKey(s)] === false) {
+                srcCfg().last = srcKey(s);         // a device was switched on: jump to it
+                save(SETTINGS_KEY, settings);
+                playSource(s);
+                return;
+            }
+        }
     }
     function srcTile(s) {
         var el = document.createElement("div");
-        el.className = "src" + (s.connected ? "" : " off") + (srcCfg().last === srcKey(s) ? " last" : "");
+        el.className = "src" + (s.connected ? "" : " off") + (srcCfg().last === srcKey(s) ? " last" : "")
+            + (srcLive === srcKey(s) ? " live" : "");     // what the TV is showing now
         var glyph = s.type === "TV"
             ? '<path d="M4 7h16v10H4zM9 20h6M12 17v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'
             : '<rect x="2" y="6" width="20" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 21h8M12 18v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>';
@@ -1496,6 +1527,7 @@
         applyWallpaper();
         Weather.start(settings, noLocation);
         loadSources();
+        if (window.Network) Network.watch(renderNet);
         Screensaver.start(settings);
         svcPost("/config", { enabled: settings.homeWatcher === true });
         svcPost("/home", {});
@@ -1508,7 +1540,7 @@
         // Back in front: re-read the inputs, a device may have been switched on meanwhile.
         document.addEventListener("visibilitychange", function () {
             if (document.hidden) leaveTv();
-            else if (window.Sources) Sources.list(function (all) { srcList = all; renderSources(); });
+            else if (window.Sources) Sources.list(onSources);
         });
         try { tizen.tvinputdevice.registerKey("ColorF0Red"); } catch (x) {}
         maybeShowWhatsNew();
