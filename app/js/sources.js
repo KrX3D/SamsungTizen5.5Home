@@ -4,12 +4,12 @@
 
    Beyond plain HDMI switching this also: reports the live-TV tuner, reads a
    connected device's name where the API exposes one (for auto-labelling), and
-   can watch for a device being switched on and jump to that input. The last
-   two depend on the TV's CEC support, so they are best-effort. */
+   reports input changes live so the launcher can jump to a device that was
+   switched on. The last two depend on the TV's CEC support, so they are best-effort. */
 (function () {
     "use strict";
 
-    var watchTimer = null, lastConnected = null;
+    var watchTimer = null, listenerId = null;
 
     function hasApi() {
         return typeof tizen !== "undefined" && tizen.systeminfo && tizen.tvwindow;
@@ -71,28 +71,27 @@
         try { tizen.tvwindow.hide(function () {}, function () {}, "MAIN"); } catch (e) {}
     }
 
-    // Poll for an HDMI input going disconnected -> connected (a device powered
-    // on) and report that source, so the launcher can switch to it.
-    function watch(enabled, onConnect) {
-        clearInterval(watchTimer); watchTimer = null;
-        lastConnected = null;
-        if (!enabled || !hasApi()) return;
-        function scan() {
-            list(function (all) {
-                var now = {};
-                all.forEach(function (s) { if (s.type === "HDMI") now[s.number] = s.connected; });
-                if (lastConnected) {
-                    for (var i = 0; i < all.length; i++) {
-                        var s = all[i];
-                        if (s.type === "HDMI" && s.connected && lastConnected[s.number] === false) { onConnect(s); break; }
-                    }
-                }
-                lastConnected = now;
-            });
-        }
-        scan();
-        watchTimer = setInterval(scan, 4000);
+    // The source the TV's MAIN window is on right now, as "HDMI1"/"TV0", or "".
+    function current() {
+        if (!hasApi()) return "";
+        try {
+            var c = tizen.tvwindow.getSource("MAIN");
+            return c && c.type ? String(c.type).toUpperCase() + (c.number || 0) : "";
+        } catch (e) { return ""; }
     }
 
-    window.Sources = { available: hasApi, list: list, open: open, hide: hide, watch: watch };
+    // Call cb(list) whenever the inputs may have changed: on the TV's
+    // VIDEOSOURCE change event and, because some firmware never fires it for
+    // cable or CEC power changes, on a short poll as well.
+    function subscribe(cb) {
+        clearInterval(watchTimer); watchTimer = null;
+        if (!hasApi()) return;
+        function refresh() { list(cb); }
+        if (listenerId === null) {
+            try { listenerId = tizen.systeminfo.addPropertyValueChangeListener("VIDEOSOURCE", refresh); } catch (e) { listenerId = -1; }
+        }
+        watchTimer = setInterval(refresh, 4000);
+    }
+
+    window.Sources = { available: hasApi, list: list, open: open, hide: hide, current: current, subscribe: subscribe };
 })();

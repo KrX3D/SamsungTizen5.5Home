@@ -94,6 +94,12 @@ html.tv body > * { display: none !important; }
 #time { font-size: 92px; font-weight: 300; line-height: 1; letter-spacing: 1px; }
 #time small { font-size: 40px; margin-left: 8px; }
 #date { font-size: 30px; font-weight: 300; opacity: 0.9; margin-top: 8px; }
+/* Network status under the date; Wi-Fi arcs dim as the signal drops. */
+#net { font-size: 24px; font-weight: 300; opacity: 0.85; margin-top: 8px; }
+#net svg, #net span { vertical-align: middle; }
+#net span { margin-left: 8px; }
+#net.none { color: #ff6b5e; }
+#net.b2 .w3, #net.b1 .w3, #net.b1 .w2 { opacity: 0.3; }
 #now { font-size: 31px; font-weight: 300; margin-top: 12px; }
 #now b { font-size: 50px; font-weight: 300; margin-right: 14px; vertical-align: -4px; }
 #now .hl { opacity: 0.85; margin-left: 18px; }
@@ -410,6 +416,8 @@ body.light #hourly { background: rgba(255,255,255,0.62); }
 #svClock { position: absolute; right: 70px; bottom: 56px; font-size: 96px; font-weight: 200; color: #fff; text-shadow: 0 2px 24px rgba(0,0,0,0.7); }
 /* Last-used source marker */
 .src.last:after { content: ""; position: absolute; top: 8px; right: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent, #ff5a4d); }
+/* The input the TV is on right now: a short green bar at the top. */
+.src.live:before { content: ""; position: absolute; left: 50%; top: 8px; width: 36px; margin-left: -18px; height: 4px; border-radius: 2px; background: #34c759; }
 
 /* ---- Chooser preview panel ---- */
 #choicePreview { display: none; }
