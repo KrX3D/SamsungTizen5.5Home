@@ -7,7 +7,7 @@
 
     var cfg = { on: false, min: 5 };
     var idleTimer = null, slideTimer = null, clockTimer = null;
-    var active = false, walls = [], idx = 0, layer = 0;
+    var active = false, paused = false, walls = [], idx = 0, layer = 0;
 
     function $(id) { return document.getElementById(id); }
 
@@ -59,6 +59,7 @@
 
     function armIdle() {
         clearTimeout(idleTimer);
+        if (paused) return;
         if (cfg.on && walls.length) idleTimer = setTimeout(activate, cfg.min * 60000);
     }
 
@@ -72,6 +73,8 @@
             armIdle();
         },
         // Called on any remote key while the launcher is in front: reset the idle timer.
-        poke: function () { if (!active) armIdle(); }
+        poke: function () { if (!active) armIdle(); },
+        // Off while an HDMI input is on screen: watching is not "idle".
+        pause: function (on) { paused = on === true; deactivate(); armIdle(); }
     };
 })();

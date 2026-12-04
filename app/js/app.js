@@ -1146,7 +1146,7 @@
     }
 
     // ---------- external sources (HDMI) ----------
-    var srcList = [], srcFocus = 0, srcMenuFocus = 0, srcMenuTarget = null, renameTarget = null;
+    var srcList = [], srcFocus = 0, srcMenuFocus = 0, srcMenuTarget = null, renameTarget = null, tvReturn = "dock";
     var SRC_MENU = ["rename", "hide", "cancel"];
 
     function srcCfg() { var c = settings.sources || (settings.sources = {}); c.hidden = c.hidden || {}; c.names = c.names || {}; return c; }
@@ -1179,11 +1179,11 @@
     }
     function startSrcWatch() {
         if (!window.Sources) return;
-        Sources.watch(settings.srcAutoSwitch === true, function (number) {
+        Sources.watch(settings.srcAutoSwitch === true, function (s) {
             // A device was switched on: jump to its HDMI input.
-            srcCfg().last = "HDMI" + number;
+            srcCfg().last = srcKey(s);
             save(SETTINGS_KEY, settings);
-            Sources.open("HDMI", number, function () {}, function () {});
+            playSource(s);
         });
     }
     function srcTile(s) {
@@ -1230,8 +1230,30 @@
         if (!s) return;
         srcCfg().last = srcKey(s);
         save(SETTINGS_KEY, settings);
+        playSource(s);
+    }
+
+    // Show a source full screen. tvwindow puts the video *behind* the page, so
+    // the launcher hides itself (html.tv) while it plays; BACK brings it back.
+    function playSource(s) {
         toast(t.t("opening", srcName(s)));
-        Sources.open(s.type, s.number, function () {}, function () { toast(t.t("notAvailable", srcName(s))); });
+        Sources.open(s, function () {
+            if (mode !== "tv") tvReturn = mode;
+            mode = "tv";
+            document.documentElement.classList.add("tv");
+            if (window.Screensaver) Screensaver.pause(true);
+        }, function () {
+            leaveTv();
+            toast(t.t("notAvailable", srcName(s)));
+        });
+    }
+    function leaveTv() {
+        if (mode !== "tv") return;
+        Sources.hide();
+        document.documentElement.classList.remove("tv");
+        if (window.Screensaver) Screensaver.pause(false);
+        mode = "dock";
+        if (tvReturn !== "sources" || !enterSources()) setFocus(focus);
     }
 
     function openSrcMenu() {
@@ -1308,6 +1330,12 @@
                 document.activeElement.blur();
                 e.preventDefault();
             }
+            return;
+        }
+
+        if (mode === "tv") {
+            // Only BACK is ours; volume, mute etc. stay with the TV.
+            if (k === KEY.BACK) { e.preventDefault(); leaveTv(); }
             return;
         }
 
@@ -1475,6 +1503,13 @@
         if (ri) ri.onblur = function () { if (mode === "rename") renameDone(); };
         document.addEventListener("keydown", onKeyDown);
         document.addEventListener("keyup", onKeyUp);
+        // Sent to the background (Home, another app): drop the input view so
+        // HomeDock comes back as the launcher, not as a black page.
+        // Back in front: re-read the inputs, a device may have been switched on meanwhile.
+        document.addEventListener("visibilitychange", function () {
+            if (document.hidden) leaveTv();
+            else if (window.Sources) Sources.list(function (all) { srcList = all; renderSources(); });
+        });
         try { tizen.tvinputdevice.registerKey("ColorF0Red"); } catch (x) {}
         maybeShowWhatsNew();
     });

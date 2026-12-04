@@ -27,8 +27,8 @@ reopens at the last pick; Back steps up a level.
 The wallpaper can rotate through the bundled photos, show one chosen photo, or be one of
 several plain colour backgrounds (light, mist, sand, dark, dusk, ocean) that never change.
 
-When the TV reports HDMI inputs, a sources row appears under the dock; OK switches to an
-input. Hidden sources can be brought back from Settings.
+When the TV reports HDMI inputs, a sources row appears under the dock; OK shows that
+input full screen and Back returns to HomeDock. Hidden sources can be brought back from Settings.
 
 HomeDock ships a boot service that tries to open it after the TV powers on, with no PC
 needed. Whether on-boot services run is firmware-dependent, so if it does not start on
