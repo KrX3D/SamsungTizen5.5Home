@@ -19,7 +19,9 @@
         return s.connectedDeviceName || s.deviceName || s.label || s.name || "";
     }
 
-    // cb receives [{ type, number, connected, device }], TV + HDMI, sorted.
+    // cb receives [{ type, number, connected, device, raw }], TV + HDMI, sorted.
+    // raw is the native VIDEOSOURCE entry: newer firmware can reject a
+    // hand-built { type, number } in tvwindow.setSource, so we pass it back as is.
     function list(cb) {
         if (!hasApi()) { cb([]); return; }
         try {
@@ -27,11 +29,15 @@
                 var out = [], seen = {};
                 function add(arr, connected) {
                     (arr || []).forEach(function (s) {
-                        if (s.type !== "HDMI" && s.type !== "TV") return;
-                        var key = s.type + (s.number || 0);
+                        var type = String(s.type || "").toUpperCase();
+                        if (type !== "HDMI" && type !== "TV") return;
+                        var key = type + (s.number || 0);
                         if (seen[key]) return;
                         seen[key] = true;
-                        out.push({ type: s.type, number: s.number || 0, connected: connected, device: deviceName(s) });
+                        // Some firmware lists a live input under "disconnected"
+                        // and only flags it with signal: true.
+                        out.push({ type: type, number: s.number || 0, connected: connected || s.signal === true,
+                                   device: deviceName(s), raw: s });
                     });
                 }
                 add(info.connected, true);
@@ -45,10 +51,13 @@
         } catch (e) { cb([]); }
     }
 
-    function open(type, number, ok, err) {
+    // Switch the MAIN window to a source and show it full screen. The video
+    // plane sits *behind* the page, so the caller must also make the page
+    // transparent (body.tv) or nothing is visible.
+    function open(src, ok, err) {
         if (!hasApi()) { err(); return; }
         try {
-            tizen.tvwindow.setSource({ type: type, number: number }, function () {
+            tizen.tvwindow.setSource(src.raw || { type: src.type, number: src.number }, function () {
                 try {
                     tizen.tvwindow.show(function () { ok(); },
                         function () { err(); }, ["0px", "0px", "1920px", "1080px"], "MAIN");
@@ -63,7 +72,7 @@
     }
 
     // Poll for an HDMI input going disconnected -> connected (a device powered
-    // on) and report its number, so the launcher can switch to it.
+    // on) and report that source, so the launcher can switch to it.
     function watch(enabled, onConnect) {
         clearInterval(watchTimer); watchTimer = null;
         lastConnected = null;
@@ -73,8 +82,9 @@
                 var now = {};
                 all.forEach(function (s) { if (s.type === "HDMI") now[s.number] = s.connected; });
                 if (lastConnected) {
-                    for (var n in now) {
-                        if (now[n] && lastConnected[n] === false) { onConnect(parseInt(n, 10)); break; }
+                    for (var i = 0; i < all.length; i++) {
+                        var s = all[i];
+                        if (s.type === "HDMI" && s.connected && lastConnected[s.number] === false) { onConnect(s); break; }
                     }
                 }
                 lastConnected = now;

@@ -35,6 +35,12 @@ html, body {
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
 }
 
+/* An HDMI input is on screen: the TV video plane is drawn *behind* the page,
+   so the page must be fully transparent and empty for it to show through.
+   !important beats the inline body background set by plain-colour wallpapers. */
+html.tv, html.tv body { background: transparent !important; }
+html.tv body > * { display: none !important; }
+
 /* ---- Wallpaper: plain crossfade, shown at its native sharpness ---- */
 .bg {
     position: fixed;
