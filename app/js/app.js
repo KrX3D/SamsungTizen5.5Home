@@ -659,6 +659,9 @@
         rows.push({ k: "wallDim", type: "slider", label: t.t("wallDim"), val: a.dim || 0, min: 0, max: 60, step: 5, unit: "%" });
         rows.push({ k: "panelDark", type: "slider", label: t.t("panelDark"), val: a.panelDark == null ? 65 : a.panelDark, min: 0, max: 100, step: 5, unit: "%" });
 
+        rows.push({ k: "hSetup", type: "header", label: t.t("grpSetup") });
+        rows.push({ k: "setupHelp", type: "action", label: t.t("setupHelp") });
+        rows.push({ k: "devPage", type: "action", label: t.t("devPage") });
         rows.push({ k: "close", type: "action", label: t.t("close") });
         return rows;
     }
@@ -921,7 +924,35 @@
         else if (r.k === "tileShape") chooseTileShape();
         else if (r.k === "srcReset") { srcCfg().hidden = {}; save(SETTINGS_KEY, settings); renderSources(); renderSettings(); }
         else if (r.k === "saverMin") chooseSaverMin();
+        else if (r.k === "setupHelp") openSetupHelp();
+        else if (r.k === "devPage") openDevPin("");
         else if (r.k === "close") closeOverlay();
+    }
+
+    // One-time setup help for the TV's Developer mode. Opens nothing on the TV by itself.
+    var DEV_PIN = "12345", DEV_SETTINGS_APP = "com.samsung.tv.coba.setting";
+
+    function openSetupHelp() {
+        var steps = t.t("setupSteps");
+        var items = [];
+        for (var i = 0; i < steps.length; i++) items.push({ label: (i + 1) + ". " + steps[i] });
+        openChoice(t.t("setupHelp"), items, 1, function () { openSettings(); }, openSettings);
+    }
+
+    // PIN pad guarding only the button that opens the TV's developer page.
+    function openDevPin(entered) {
+        var keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "del", "0", "ok"];
+        var items = keys.map(function (k) {
+            return { key: k, label: k === "del" ? "\u232B" : k === "ok" ? "OK" : k };
+        });
+        openChoice(t.t("devPinTitle") + "  " + new Array(entered.length + 1).join("\u2022"), items, 3, function (it) {
+            if (it.key === "del") return openDevPin(entered.slice(0, -1));
+            if (it.key !== "ok") return openDevPin(entered.length < 8 ? entered + it.key : entered);
+            if (entered !== DEV_PIN) { toast(t.t("devPinWrong")); return openDevPin(""); }
+            try {
+                tizen.application.launch(DEV_SETTINGS_APP, function () {}, openSetupHelp);
+            } catch (e) { openSetupHelp(); }
+        }, openSettings);
     }
 
     function applyName() { $("brandName").textContent = settings.name || "HomeDock"; }
