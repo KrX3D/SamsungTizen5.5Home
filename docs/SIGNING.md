@@ -20,7 +20,7 @@ An expiry you already know about can be acknowledged by setting the repository v
 
 The author certificate expires on **2027-01-01 00:00 UTC**. So does the `Tizen Developers CA`
 that issued it, which means Tizen Studio cannot issue a certificate from that CA that lasts longer.
-TizenTube, TizenBrew and TizenBrewInstaller are signed by `Tizen Developers CA` certificates
+TizenTube, TizenBrew and Tizen App Manager are signed by `Tizen Developers CA` certificates
 with the same end date.
 
 It is not yet known whether this TV checks the author certificate's expiry when it installs an
@@ -41,8 +41,8 @@ Keep these outside GitHub (a password manager entry plus an offline copy), and c
 - [ ] A test restore: decode the backup and open it with
       `openssl pkcs12 -legacy -in author.p12 -nokeys -clcerts | openssl x509 -noout -fingerprint -sha256 -enddate`
       and compare the fingerprint with `AUTHOR_SHA256` in the workflow.
-- [ ] The same for each other app's author certificate (TizenTube, TizenBrew, TizenBrewInstaller).
-      TizenBrew and TizenBrewInstaller share one certificate.
+- [ ] The same for each other app's author certificate (TizenTube, TizenBrew, Tizen App Manager).
+      TizenBrew and Tizen App Manager share one certificate.
 
 Scheduled workflows are switched off after 60 days without repository activity. If the repository goes
 quiet, check that the run is still enabled under Actions.
